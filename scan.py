@@ -74,7 +74,68 @@ def num(v, nd=2):
     return round(v, nd) if isinstance(v, (int, float)) else None
 
 
+def update_signals(doc):
+    """سجل إشارات العبور: سعر الإشارة، آخر سعر، أعلى وأدنى سعر بعدها.
+    up30: RSI كان تحت 30 بإغلاق أمس وصار 30 أو أكثر
+    down70: RSI كان فوق 70 بإغلاق أمس وصار 70 أو أقل
+    """
+    path = "data/signals.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            store = json.load(f)
+    except (FileNotFoundError, ValueError):
+        store = {"signals": []}
+    sigs = store.get("signals", [])
+    by_sym = {x["s"]: x for x in doc["rows"]}
+    day = doc["tradeDate"]
+    is_close = doc["session"] == "close"
+
+    # تحديث الإشارات السابقة بآخر سعر
+    for sg in sigs:
+        row = by_sym.get(sg["s"])
+        if not row or row["p"] is None:
+            continue
+        p = row["p"]
+        sg["lastP"] = p
+        sg["lastR"] = row["r"]
+        sg["lastAt"] = doc["asOf"]
+        sg["maxP"] = max(sg.get("maxP", p), p)
+        sg["minP"] = min(sg.get("minP", p), p)
+        if sg["p0"]:
+            sg["chg"] = round((p / sg["p0"] - 1) * 100, 2)
+
+    # إشارات اليوم: نحذف إشارات منتصف اليوم ونعيد حسابها
+    sigs = [sg for sg in sigs if not (sg["date"] == day and (is_close or sg["session"] == "midday"))]
+    for x in doc["rows"]:
+        r, r0, p = x["r"], x["r0"], x["p"]
+        if r is None or r0 is None or p is None:
+            continue
+        typ = None
+        if r0 < 30 <= r:
+            typ = "up30"
+        elif r0 > 70 >= r:
+            typ = "down70"
+        if not typ:
+            continue
+        sigs.append({
+            "id": f"{day}_{x['s']}_{typ}", "s": x["s"], "n": x["n"], "type": typ,
+            "date": day, "session": doc["session"], "at": doc["asOf"],
+            "r0": r0, "r1": r, "p0": p, "c": x["c"], "rv": x["rv"], "v": x["v"],
+            "lastP": p, "lastR": r, "lastAt": doc["asOf"], "maxP": p, "minP": p, "chg": 0.0,
+        })
+
+    # نحتفظ بآخر 120 يوم تقريباً
+    cutoff = (datetime.now(RIYADH) - timedelta(days=170)).strftime("%Y-%m-%d")
+    sigs = [sg for sg in sigs if sg["date"] >= cutoff]
+    sigs.sort(key=lambda sg: (sg["date"], sg["s"]), reverse=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"updated": doc["asOf"], "signals": sigs}, f, ensure_ascii=False, separators=(",", ":"))
+
+
 def main():
+    if datetime.now(RIYADH).weekday() in (4, 5) and os.environ.get("FORCE") != "1":
+        print("الجمعة أو السبت: السوق مسكّر، لا تحديث")
+        return
     rows = fetch()
     out = []
     for row in rows:
@@ -112,6 +173,8 @@ def main():
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
     with open(f"data/history/{doc['tradeDate']}_{session}.json", "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+
+    update_signals(doc)
 
     os_n = sum(1 for x in out if x["r"] is not None and x["r"] < 30)
     ob_n = sum(1 for x in out if x["r"] is not None and x["r"] > 70)
