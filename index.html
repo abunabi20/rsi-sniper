@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قنّاص RSI</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
+  --up:#0f9d58; --up-bg:#e7f6ee; --down:#d93025; --down-bg:#fdecea; --accent:#1a56db; --accent-bg:#e8effd;
+  --warn:#b45309; --warn-bg:#fef3c7; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0d1117; --card:#161b22; --ink:#e6edf3; --muted:#8b949e; --line:#262c36;
+    --up:#3fb950; --up-bg:#12261a; --down:#f85149; --down-bg:#2d1517; --accent:#58a6ff; --accent-bg:#132339;
+    --warn:#e3b341; --warn-bg:#2b2111; --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;display:inline-block}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:960px;margin:0 auto}
+h1{font-size:20px;margin:0;font-weight:700}
+.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+main{max-width:960px;margin:0 auto;padding:14px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11px;color:var(--muted)}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.sec-title{font-size:15px;font-weight:600;margin:18px 2px 8px;display:flex;justify-content:space-between;align-items:center}
+.sec-title small{font-weight:400;color:var(--muted);font-size:12px}
+.sig-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sym{font-weight:700;font-size:16px}
+.name{color:var(--muted);font-size:12px}
+.badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.b-up{background:var(--up-bg);color:var(--up)}
+.b-down{background:var(--down-bg);color:var(--down)}
+.b-warn{background:var(--warn-bg);color:var(--warn)}
+.prices{display:grid;grid-template-columns:1fr auto 1fr auto;gap:6px;align-items:center;margin:12px 0 6px;text-align:center}
+.prices .lbl{font-size:11px;color:var(--muted)}
+.prices .val{font-size:17px;font-weight:600}
+.arrow{color:var(--muted);font-size:18px}
+.chg{font-weight:700;font-size:15px;border-radius:10px;padding:6px 10px}
+.pos{color:var(--up)} .neg{color:var(--down)}
+.chg.pos{background:var(--up-bg)} .chg.neg{background:var(--down-bg)}
+.reasons{margin:8px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.8}
+.reasons li::before{content:"•";color:var(--accent);margin-left:6px}
+.meta{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px}
+.rsibar{position:relative;height:8px;border-radius:99px;margin:10px 0 2px;direction:ltr;
+  background:linear-gradient(90deg,var(--up-bg) 0 30%,var(--line) 30% 70%,var(--down-bg) 70% 100%)}
+.rsibar i{position:absolute;top:-3px;width:3px;height:14px;border-radius:2px;background:var(--ink)}
+.rsibar i.prev{background:var(--muted);opacity:.6}
+.rows .row{display:grid;grid-template-columns:1fr auto auto auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.rows .row:last-child{border-bottom:0}
+.rsi-pill{font-weight:700;min-width:52px;text-align:center;border-radius:8px;padding:3px 6px}
+.search{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;margin-bottom:10px}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav button{background:none;border:0;color:var(--muted);font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 10px;cursor:pointer}
+nav button svg{width:22px;height:22px}
+nav button.on{color:var(--accent);font-weight:600}
+.view{display:none}.view.on{display:block}
+.empty{text-align:center;color:var(--muted);padding:24px 8px;font-size:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.chip.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+#login .box{max-width:360px;width:100%;text-align:center}
+#login h2{margin:8px 0 6px;font-size:24px}
+#login p{color:var(--muted);font-size:14px;line-height:1.7}
+.gbtn{display:inline-flex;align-items:center;gap:10px;padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;margin-top:14px}
+.err{color:var(--down);font-size:13px;margin-top:12px;min-height:18px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet .panel{background:var(--bg);width:100%;max-width:960px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#tvbox{height:440px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.kv div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.kv span{display:block;font-size:11px;color:var(--muted)}
+.kv b{font-size:15px}
+.form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+.form input{padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;min-width:0}
+.note{font-size:11px;color:var(--muted);text-align:center;margin:18px 0 6px;line-height:1.7}
+.x{background:none;border:0;color:var(--muted);font-size:13px;cursor:pointer;padding:4px}
+canvas{max-width:100%}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <div class="box">
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--accent)"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>
+    <h2>قنّاص RSI</h2>
+    <p>منصة متابعة مؤشر القوة النسبية للسوق السعودي.<br>الدخول مسموح لصاحب المنصة فقط.</p>
+    <button class="gbtn" id="gbtn">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+      الدخول بحساب Google
+    </button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</section>
+
+<div id="app" style="display:none">
+  <header>
+    <div class="hrow">
+      <div>
+        <h1>قنّاص RSI</h1>
+        <div class="sub" id="asof">جاري التحميل…</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="refresh">تحديث</button>
+        <button class="btn" id="logout">خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- الإشارات -->
+    <div class="view on" id="v-signals">
+      <div class="stats" id="stats"></div>
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">أداء الإشارات منذ ظهورها <small>نسبة التغير من سعر الإشارة</small></div>
+        <canvas id="perfChart" height="150"></canvas>
+      </div>
+      <div class="chips" id="sigFilter">
+        <button class="chip on" data-f="all">الكل</button>
+        <button class="chip" data-f="up30">عبور 30 صعوداً</button>
+        <button class="chip" data-f="down70">نزول تحت 70</button>
+        <button class="chip" data-f="today">اليوم</button>
+      </div>
+      <div id="sigList"></div>
+    </div>
+
+    <!-- السوق -->
+    <div class="view" id="v-market">
+      <input class="search" id="mSearch" placeholder="ابحث برقم السهم أو الاسم">
+      <div class="sec-title">قريبة من عبور 30 <small>RSI بين 27 و30 وصاعد عن أمس</small></div>
+      <div class="card rows" id="nearList"></div>
+      <div class="sec-title">تشبّع بيعي (تحت 30) <small id="osCount"></small></div>
+      <div class="card rows" id="osList"></div>
+      <div class="sec-title">تشبّع شرائي (فوق 70) <small id="obCount"></small></div>
+      <div class="card rows" id="obList"></div>
+      <div class="sec-title">نتائج البحث</div>
+      <div class="card rows" id="searchList"><div class="empty">اكتب رقم السهم أو اسمه</div></div>
+    </div>
+
+    <!-- متابعتي -->
+    <div class="view" id="v-watch">
+      <div class="card">
+        <div class="sec-title" style="margin-top:0">إضافة سهم للمتابعة</div>
+        <div class="form">
+          <input id="wSym" inputmode="numeric" placeholder="رقم السهم">
+          <input id="wBuy" inputmode="decimal" placeholder="سعر الشراء">
+          <button class="btn primary" id="wAdd">إضافة</button>
+        </div>
+        <div class="err" id="wErr"></div>
+      </div>
+      <div id="watchList"></div>
+    </div>
+
+    <div class="note">قراءة فنية آلية لمؤشر RSI(14) اليومي من بيانات TradingView، وليست توصية بالشراء أو البيع.<br>البيانات تتحدث أيام التداول الساعة 12:05 و15:10 بتوقيت الرياض.</div>
+  </main>
+
+  <nav>
+    <button class="on" data-v="signals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>الإشارات</button>
+    <button data-v="market"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>السوق</button>
+    <button data-v="watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>متابعتي</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="panel">
+    <div class="panel-head">
+      <div><div class="sym" id="dSym"></div><div class="name" id="dName"></div></div>
+      <button class="btn" id="dClose">إغلاق</button>
+    </div>
+    <div class="kv" id="dKv"></div>
+    <div id="tvbox"><div id="tvchart" style="height:100%"></div></div>
+    <div class="sec-title">لماذا يظهر هذا السهم؟</div>
+    <div class="card"><ul class="reasons" id="dReasons" style="margin:0"></ul></div>
+    <div class="sec-title">سجل إشارات السهم</div>
+    <div id="dSigs"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB6F3q-3jSsZlrlR5TFQRFt1vwVm9fPPjg",
+  authDomain: "rsi-sniper.firebaseapp.com",
+  projectId: "rsi-sniper",
+  storageBucket: "rsi-sniper.firebasestorage.app",
+  messagingSenderId: "1061387475643",
+  appId: "1:1061387475643:web:a3ff0570f05f82fc1ca79e"
+};
+const ALLOWED = ["abunabi4@gmail.com", "abunabi@gmail.com"];
+const RAW = "https://raw.githubusercontent.com/abunabi20/rsi-sniper/main/data/";
+
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+const $ = id => document.getElementById(id);
+
+let LATEST = null, SIGNALS = [], BYSYM = {}, WATCH = [], chart = null, sigFilter = "all";
+
+/* ---------- الدخول ---------- */
+$("gbtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  const p = new GoogleAuthProvider();
+  p.setCustomParameters({ prompt: "select_account" });
+  try { await signInWithPopup(auth, p); }
+  catch (e) {
+    if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") {
+      await signInWithRedirect(auth, p);
+    } else if (e.code !== "auth/popup-closed-by-user") {
+      $("loginErr").textContent = "تعذّر الدخول: " + (e.code || e.message);
+    }
+  }
+};
+getRedirectResult(auth).catch(()=>{});
+$("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  if (user && ALLOWED.includes((user.email || "").toLowerCase())) {
+    $("login").style.display = "none";
+    $("app").style.display = "block";
+    await loadAll();
+  } else {
+    if (user) { $("loginErr").textContent = "هذا الحساب غير مصرّح له بالدخول."; await signOut(auth); }
+    $("app").style.display = "none";
+    $("login").style.display = "flex";
+  }
+});
+
+/* ---------- البيانات ---------- */
+async function getJSON(name) {
+  const r = await fetch(RAW + name + "?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error(name + " " + r.status);
+  return r.json();
+}
+async function loadAll() {
+  $("asof").textContent = "جاري التحميل…";
+  try {
+    const [latest, sigs] = await Promise.all([getJSON("latest.json"), getJSON("signals.json").catch(() => ({ signals: [] }))]);
+    LATEST = latest; SIGNALS = sigs.signals || [];
+    BYSYM = Object.fromEntries(latest.rows.map(x => [x.s, x]));
+    const d = new Date(latest.asOf);
+    $("asof").textContent = "آخر تحديث: " + d.toLocaleString("ar-SA-u-nu-latn", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Riyadh" })
+      + (latest.session === "close" ? " (إغلاق)" : " (منتصف الجلسة)");
+  } catch (e) {
+    $("asof").textContent = "تعذّر تحميل البيانات، حاول بعد قليل";
+  }
+  await loadWatch();
+  renderSignals(); renderMarket(); renderWatch();
+}
+$("refresh").onclick = loadAll;
+
+/* ---------- أدوات ---------- */
+const f2 = v => v == null ? "–" : Number(v).toFixed(2);
+const fp = v => v == null ? "–" : (v >= 100 ? Number(v).toFixed(1) : Number(v).toFixed(2));
+const pct = v => v == null ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(2) + "%";
+const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtDate = d => new Date(d + "T12:00:00+03:00").toLocaleDateString("ar-SA-u-nu-latn", { weekday: "short", day: "numeric", month: "short" });
+function rsiColor(r) { return r < 30 ? "b-up" : r > 70 ? "b-down" : "b-warn"; }
+function rsiBar(r0, r1) {
+  const c = v => Math.max(0, Math.min(100, v));
+  return `<div class="rsibar">${r0 != null ? `<i class="prev" style="left:${c(r0)}%"></i>` : ""}<i style="left:${c(r1)}%"></i></div>`;
+}
+
+function reasonsFor(x, type) {
+  const out = [];
+  const { r, r0, rv, c, p } = x;
+  if (type === "up30") out.push(`RSI كان <b class="num">${f2(r0)}</b> بإغلاق أمس (تشبّع بيعي) وصار <b class="num">${f2(r)}</b>، يعني خرج من منطقة التشبّع البيعي صعوداً.`);
+  else if (type === "down70") out.push(`RSI كان <b class="num">${f2(r0)}</b> بإغلاق أمس (تشبّع شرائي) ونزل إلى <b class="num">${f2(r)}</b>، يعني خرج من منطقة التشبّع الشرائي نزولاً.`);
+  else if (r != null) {
+    if (r < 30) out.push(`RSI عند <b class="num">${f2(r)}</b> تحت مستوى 30، السهم في منطقة تشبّع بيعي.`);
+    else if (r > 70) out.push(`RSI عند <b class="num">${f2(r)}</b> فوق مستوى 70، السهم في منطقة تشبّع شرائي.`);
+    else out.push(`RSI عند <b class="num">${f2(r)}</b> في المنطقة المحايدة بين 30 و70.`);
+    if (r0 != null) out.push(r > r0 ? `المؤشر صاعد عن أمس (<span class="num">${f2(r0)}</span> ← <span class="num">${f2(r)}</span>).` : `المؤشر نازل عن أمس (<span class="num">${f2(r0)}</span> ← <span class="num">${f2(r)}</span>).`);
+  }
+  if (type === "up30" && r != null) {
+    const m = r - 30;
+    out.push(m < 1 ? "العبور بسيط (أقل من نقطة فوق 30)، وممكن يرجع تحت 30 بسهولة." : `العبور واضح بفارق <span class="num">${m.toFixed(1)}</span> نقطة فوق مستوى 30.`);
+  }
+  if (rv != null) {
+    if (rv >= 1.5) out.push(`حجم التداول أعلى من معدل آخر 10 أيام بـ <span class="num">${rv.toFixed(1)}</span> مرة، الحركة عليها اهتمام.`);
+    else if (rv < 0.8) out.push(`حجم التداول أقل من المعتاد (<span class="num">${rv.toFixed(2)}</span> من المعدل)، الحركة أضعف.`);
+    else out.push(`حجم التداول قريب من المعدل (<span class="num">${rv.toFixed(2)}</span>).`);
+  }
+  if (c != null) out.push(`تغيّر السعر في جلسة الإشارة <span class="num ${cls(c)}">${pct(c)}</span>.`);
+  return out;
+}
+
+/* ---------- الإشارات ---------- */
+document.querySelectorAll("#sigFilter .chip").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#sigFilter .chip").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); sigFilter = b.dataset.f; renderSignals();
+});
+
+function sigCard(sg) {
+  const up = sg.type === "up30";
+  const live = BYSYM[sg.s];
+  const reasons = reasonsFor({ r: sg.r1, r0: sg.r0, rv: sg.rv, c: sg.c, p: sg.p0 }, sg.type);
+  const days = Math.max(0, Math.round((Date.now() - new Date(sg.date + "T15:00:00+03:00")) / 864e5));
+  const maxG = sg.p0 ? (sg.maxP / sg.p0 - 1) * 100 : null, minG = sg.p0 ? (sg.minP / sg.p0 - 1) * 100 : null;
+  return `<div class="card" data-s="${esc(sg.s)}" style="cursor:pointer">
+    <div class="sig-top">
+      <div><div class="sym"><span class="num">${esc(sg.s)}</span> · ${esc(sg.n)}</div>
+      <div class="name">${fmtDate(sg.date)} · ${sg.session === "close" ? "عند الإغلاق" : "منتصف الجلسة"}${days ? ` · قبل <span class="num">${days}</span> يوم` : ""}</div></div>
+      <span class="badge ${up ? "b-up" : "b-down"}">${up ? "عبور 30 صعوداً" : "نزول تحت 70"}</span>
+    </div>
+    <div class="prices">
+      <div><div class="lbl">سعر الإشارة</div><div class="val num">${fp(sg.p0)}</div></div>
+      <div class="arrow">←</div>
+      <div><div class="lbl">آخر سعر</div><div class="val num">${fp(sg.lastP)}</div></div>
+      <div class="chg num ${cls(sg.chg)}">${pct(sg.chg)}</div>
+    </div>
+    ${rsiBar(sg.r0, sg.r1)}
+    <ul class="reasons">${reasons.map(r => `<li>${r}</li>`).join("")}</ul>
+    <div class="meta"><span>أعلى سعر بعدها: <b class="num ${cls(maxG)}">${fp(sg.maxP)} (${pct(maxG)})</b></span><span>أدنى سعر: <b class="num ${cls(minG)}">${fp(sg.minP)} (${pct(minG)})</b></span>${live ? `<span>RSI الآن: <b class="num">${f2(live.r)}</b></span>` : ""}</div>
+  </div>`;
+}
+
+function renderSignals() {
+  const today = LATEST?.tradeDate;
+  let list = SIGNALS.slice();
+  if (sigFilter === "up30" || sigFilter === "down70") list = list.filter(s => s.type === sigFilter);
+  if (sigFilter === "today") list = list.filter(s => s.date === today);
+
+  const ups = SIGNALS.filter(s => s.type === "up30");
+  const win = ups.filter(s => s.chg > 0).length;
+  const avg = ups.length ? ups.reduce((a, s) => a + (s.chg || 0), 0) / ups.length : null;
+  $("stats").innerHTML = `
+    <div class="stat"><b class="num">${SIGNALS.filter(s => s.date === today).length}</b><span>إشارات اليوم</span></div>
+    <div class="stat"><b class="num">${LATEST ? LATEST.rows.filter(x => x.r != null && x.r < 30).length : "–"}</b><span>تحت 30 الآن</span></div>
+    <div class="stat"><b class="num">${ups.length ? Math.round(win / ups.length * 100) + "%" : "–"}</b><span>عبور 30 الرابحة حتى الآن</span></div>
+    <div class="stat"><b class="num ${cls(avg)}">${avg == null ? "–" : pct(avg)}</b><span>متوسط تغيّر عبور 30</span></div>`;
+
+  $("sigList").innerHTML = list.length ? list.map(sigCard).join("") :
+    `<div class="card empty">${SIGNALS.length ? "لا توجد إشارات بهذا الفلتر" : "ما فيه إشارات مسجلة بعد. أول الإشارات تظهر مع تحديث يوم التداول القادم."}</div>`;
+  $("sigList").querySelectorAll("[data-s]").forEach(el => el.onclick = () => openStock(el.dataset.s));
+
+  const pts = SIGNALS.filter(s => s.type === "up30").slice(0, 25).reverse();
+  const cs = getComputedStyle(document.documentElement);
+  const upC = cs.getPropertyValue("--up").trim(), dnC = cs.getPropertyValue("--down").trim(), mu = cs.getPropertyValue("--muted").trim(), ln = cs.getPropertyValue("--line").trim();
+  if (chart) chart.destroy();
+  if (!window.Chart) { $("perfChart").parentElement.style.display = "none"; return; }
+  chart = new Chart($("perfChart"), {
+    type: "bar",
+    data: { labels: pts.map(s => s.s), datasets: [{ data: pts.map(s => s.chg ?? 0), backgroundColor: pts.map(s => (s.chg ?? 0) >= 0 ? upC : dnC), borderRadius: 4 }] },
+    options: {
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: i => { const s = pts[i[0].dataIndex]; return s.s + " " + s.n; }, label: i => pct(i.raw) } } },
+      scales: { x: { ticks: { color: mu, font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: mu, callback: v => v + "%" }, grid: { color: ln } } }
+    }
+  });
+  $("perfChart").parentElement.style.display = pts.length ? "" : "none";
+}
+
+/* ---------- السوق ---------- */
+function rowHTML(x) {
+  return `<div class="row" data-s="${esc(x.s)}">
+    <div><div class="sym" style="font-size:14px"><span class="num">${esc(x.s)}</span></div><div class="name">${esc(x.n)}</div></div>
+    <div class="num">${fp(x.p)}</div>
+    <div class="num ${cls(x.c)}" style="font-size:13px">${pct(x.c)}</div>
+    <div class="rsi-pill badge ${rsiColor(x.r)} num">${f2(x.r)}</div>
+  </div>`;
+}
+function fillRows(id, rows, emptyMsg) {
+  $(id).innerHTML = rows.length ? rows.map(rowHTML).join("") : `<div class="empty">${emptyMsg}</div>`;
+  $(id).querySelectorAll("[data-s]").forEach(el => el.onclick = () => openStock(el.dataset.s));
+}
+function renderMarket() {
+  if (!LATEST) return;
+  const rows = LATEST.rows.filter(x => x.r != null);
+  const os = rows.filter(x => x.r < 30).sort((a, b) => a.r - b.r);
+  const ob = rows.filter(x => x.r > 70).sort((a, b) => b.r - a.r);
+  const near = rows.filter(x => x.r >= 27 && x.r < 30 && x.r0 != null && x.r > x.r0).sort((a, b) => b.r - a.r);
+  $("osCount").textContent = os.length + " سهم"; $("obCount").textContent = ob.length + " سهم";
+  fillRows("osList", os, "لا يوجد"); fillRows("obList", ob, "لا يوجد"); fillRows("nearList", near, "لا يوجد حالياً");
+}
+$("mSearch").oninput = e => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q || !LATEST) { $("searchList").innerHTML = `<div class="empty">اكتب رقم السهم أو اسمه</div>`; return; }
+  fillRows("searchList", LATEST.rows.filter(x => x.s.includes(q) || x.n.toLowerCase().includes(q)).slice(0, 30), "لا نتائج");
+};
+
+/* ---------- متابعتي (Firestore) ---------- */
+async function loadWatch() {
+  try { const s = await getDoc(doc(db, "watch", "list")); WATCH = s.exists() ? (s.data().items || []) : []; }
+  catch (e) { WATCH = []; $("wErr").textContent = "تعذّر تحميل قائمة المتابعة"; }
+}
+async function saveWatch() {
+  await setDoc(doc(db, "watch", "list"), { items: WATCH, updatedAt: new Date().toISOString() });
+}
+$("wAdd").onclick = async () => {
+  $("wErr").textContent = "";
+  const s = $("wSym").value.trim(); const buy = parseFloat($("wBuy").value);
+  if (!/^\d{4}$/.test(s)) { $("wErr").textContent = "اكتب رقم السهم من 4 أرقام"; return; }
+  if (LATEST && !BYSYM[s]) { $("wErr").textContent = "ما لقيت هذا الرمز في بيانات تداول"; return; }
+  WATCH = WATCH.filter(w => w.s !== s);
+  WATCH.unshift({ s, buy: isNaN(buy) ? null : buy, t: Date.now() });
+  try { await saveWatch(); $("wSym").value = ""; $("wBuy").value = ""; renderWatch(); }
+  catch (e) { $("wErr").textContent = "تعذّر الحفظ: " + (e.code || e.message); }
+};
+function renderWatch() {
+  if (!WATCH.length) { $("watchList").innerHTML = `<div class="card empty">قائمتك فاضية. أضف رقم السهم وسعر شرائك إذا تبي تشوف ربحك أو خسارتك.</div>`; return; }
+  $("watchList").innerHTML = WATCH.map(w => {
+    const x = BYSYM[w.s] || { s: w.s, n: "", r: null, p: null, c: null, r0: null };
+    const pl = w.buy && x.p ? (x.p / w.buy - 1) * 100 : null;
+    return `<div class="card" data-s="${esc(w.s)}" style="cursor:pointer">
+      <div class="sig-top">
+        <div><div class="sym"><span class="num">${esc(w.s)}</span> · ${esc(x.n)}</div><div class="name">RSI <span class="num">${f2(x.r)}</span> (أمس <span class="num">${f2(x.r0)}</span>) · اليوم <span class="num ${cls(x.c)}">${pct(x.c)}</span></div></div>
+        <button class="x" data-del="${esc(w.s)}">حذف</button>
+      </div>
+      ${w.buy ? `<div class="prices">
+        <div><div class="lbl">سعر شرائك</div><div class="val num">${fp(w.buy)}</div></div>
+        <div class="arrow">←</div>
+        <div><div class="lbl">السعر الحالي</div><div class="val num">${fp(x.p)}</div></div>
+        <div class="chg num ${cls(pl)}">${pct(pl)}</div></div>`
+        : `<div class="meta"><span>السعر الحالي: <b class="num">${fp(x.p)}</b></span></div>`}
+      ${rsiBar(x.r0, x.r)}
+    </div>`;
+  }).join("");
+  $("watchList").querySelectorAll("[data-del]").forEach(b => b.onclick = async ev => {
+    ev.stopPropagation(); WATCH = WATCH.filter(w => w.s !== b.dataset.del);
+    try { await saveWatch(); } catch (e) {} renderWatch();
+  });
+  $("watchList").querySelectorAll("[data-s]").forEach(el => el.onclick = () => openStock(el.dataset.s));
+}
+
+/* ---------- تفاصيل السهم + الشارت ---------- */
+let tvLoaded = null;
+function loadTV() {
+  if (tvLoaded) return tvLoaded;
+  tvLoaded = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://s3.tradingview.com/tv.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  return tvLoaded;
+}
+async function openStock(s) {
+  const x = BYSYM[s] || { s, n: "", r: null, r0: null, p: null, c: null, rv: null };
+  $("dSym").innerHTML = `<span class="num">${esc(s)}</span>`;
+  $("dName").textContent = x.n;
+  $("dKv").innerHTML = `
+    <div><span>السعر</span><b class="num">${fp(x.p)}</b></div>
+    <div><span>التغير</span><b class="num ${cls(x.c)}">${pct(x.c)}</b></div>
+    <div><span>RSI (أمس)</span><b class="num">${f2(x.r)} <small style="color:var(--muted)">(${f2(x.r0)})</small></b></div>`;
+  const sg = SIGNALS.filter(z => z.s === s);
+  $("dReasons").innerHTML = reasonsFor(x, sg[0] && sg[0].date === LATEST?.tradeDate ? sg[0].type : null).map(r => `<li>${r}</li>`).join("");
+  $("dSigs").innerHTML = sg.length ? sg.map(sigCard).join("") : `<div class="card empty">ما فيه إشارات مسجلة لهذا السهم</div>`;
+  $("sheet").classList.add("on");
+  document.body.style.overflow = "hidden";
+  $("tvchart").innerHTML = "";
+  try {
+    await loadTV();
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    new TradingView.widget({
+      container_id: "tvchart", autosize: true, symbol: "TADAWUL:" + s, interval: "D", timezone: "Asia/Riyadh",
+      theme: dark ? "dark" : "light", style: "1", locale: "ar_AE", hide_side_toolbar: true, allow_symbol_change: false,
+      studies: ["RSI@tv-basicstudies"], withdateranges: true, range: "6M"
+    });
+  } catch (e) { $("tvchart").innerHTML = `<div class="empty">تعذّر تحميل الشارت</div>`; }
+}
+function closeSheet() { $("sheet").classList.remove("on"); document.body.style.overflow = ""; $("tvchart").innerHTML = ""; }
+$("dClose").onclick = closeSheet;
+$("sheet").onclick = e => { if (e.target.id === "sheet") closeSheet(); };
+
+/* ---------- التنقل ---------- */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.remove("on")); b.classList.add("on");
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+  $("v-" + b.dataset.v).classList.add("on"); scrollTo(0, 0);
+});
+</script>
+</body>
+</html>
