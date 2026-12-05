@@ -1,0 +1,41 @@
+name: RSI Scan (Tadawul)
+
+on:
+  schedule:
+    # UTC times (Riyadh = UTC+3), Sunday to Thursday
+    - cron: "5 9 * * 0-4"    # 12:05 Riyadh (midday)
+    - cron: "20 9 * * 0-4"   # 12:20 backup
+    - cron: "10 12 * * 0-4"  # 15:10 after close
+    - cron: "25 12 * * 0-4"  # 15:25 backup
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rsi-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch Tadawul RSI
+        run: python scan.py
+
+      - name: Commit data
+        run: |
+          git config user.name "rsi-bot"
+          git config user.email "rsi-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "RSI data $(TZ=Asia/Riyadh date '+%Y-%m-%d %H:%M')"
+          git pull --rebase --quiet
+          git push
