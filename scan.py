@@ -132,10 +132,40 @@ def update_signals(doc):
         json.dump({"updated": doc["asOf"], "signals": sigs}, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def trade_session(now):
+    """يحدد يوم التداول والجلسة حسب السوق لا حسب ساعة التشغيل.
+    التداول من الأحد إلى الخميس، 10:00 إلى 15:00 بتوقيت الرياض.
+    - قبل 10:00 أو في الجمعة والسبت: البيانات هي إغلاق آخر يوم تداول
+    - يوم تداول بين 10:00 و 15:05: جلسة midday
+    - يوم تداول بعد 15:05: جلسة close
+    """
+    d = now.date()
+    if now.hour < 10:
+        d -= timedelta(days=1)
+    while d.weekday() in (4, 5):  # 4 الجمعة، 5 السبت
+        d -= timedelta(days=1)
+    if d == now.date() and (now.hour, now.minute) < (15, 5):
+        return d.strftime("%Y-%m-%d"), "midday"
+    return d.strftime("%Y-%m-%d"), "close"
+
+
+def already_final(trade_date):
+    """True إذا كان latest.json فيه إغلاق نهائي لنفس اليوم (أُخذ بعد 15:05)."""
+    try:
+        with open("data/latest.json", encoding="utf-8") as f:
+            old = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return False
+    return old.get("tradeDate") == trade_date and old.get("session") == "close"
+
+
 def main():
-    if datetime.now(RIYADH).weekday() in (4, 5) and os.environ.get("FORCE") != "1":
-        print("الجمعة أو السبت: السوق مسكّر، لا تحديث")
+    now = datetime.now(RIYADH)
+    trade_date, session = trade_session(now)
+    if os.environ.get("FORCE") != "1" and session == "close" and already_final(trade_date):
+        print(f"إغلاق {trade_date} محفوظ مسبقاً، لا حاجة لتحديث")
         return
+
     rows = fetch()
     out = []
     for row in rows:
@@ -157,11 +187,9 @@ def main():
     if len(out) < 50:
         raise SystemExit(f"عدد الأسهم قليل بشكل غير طبيعي ({len(out)}) - لن يتم الحفظ")
 
-    now = datetime.now(RIYADH)
-    session = "midday" if (now.hour, now.minute) < (15, 5) else "close"
     doc = {
         "asOf": now.isoformat(timespec="seconds"),
-        "tradeDate": now.strftime("%Y-%m-%d"),
+        "tradeDate": trade_date,
         "session": session,
         "source": "tradingview-scanner-gha",
         "count": len(out),
