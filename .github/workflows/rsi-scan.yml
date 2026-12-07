@@ -1,13 +1,28 @@
 name: RSI Scan (Tadawul)
 
+# جدولة GitHub تتأخر أحياناً ساعات أو تُسقط بعض المواعيد،
+# لذلك فيه مواعيد احتياطية كثيرة. scan.py يتجاهل التشغيل
+# إذا كان إغلاق اليوم محفوظ مسبقاً، فالتكرار ما يضر.
+# الأوقات UTC (الرياض = UTC+3)، من الأحد إلى الخميس.
+
 on:
   schedule:
-    # UTC times (Riyadh = UTC+3), Sunday to Thursday
-    - cron: "5 9 * * 0-4"    # 12:05 Riyadh (midday)
-    - cron: "20 9 * * 0-4"   # 12:20 backup
-    - cron: "10 12 * * 0-4"  # 15:10 after close
-    - cron: "25 12 * * 0-4"  # 15:25 backup
-  workflow_dispatch: {}
+    - cron: "7 9 * * 0-4"     # 12:07 الرياض (منتصف الجلسة)
+    - cron: "37 9 * * 0-4"    # 12:37 احتياطي
+    - cron: "7 10 * * 0-4"    # 13:07 احتياطي
+    - cron: "13 12 * * 0-4"   # 15:13 بعد الإغلاق
+    - cron: "43 12 * * 0-4"   # 15:43 احتياطي
+    - cron: "13 13 * * 0-4"   # 16:13 احتياطي
+    - cron: "13 14 * * 0-4"   # 17:13 احتياطي
+    - cron: "13 16 * * 0-4"   # 19:13 احتياطي
+    - cron: "13 19 * * 0-4"   # 22:13 احتياطي
+    - cron: "43 21 * * 0-4"   # 00:43 بعد منتصف الليل، يحفظ إغلاق اليوم السابق
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "تحديث حتى لو كان الإغلاق محفوظ (1 = نعم)"
+        required: false
+        default: "0"
 
 permissions:
   contents: write
@@ -28,6 +43,8 @@ jobs:
           python-version: "3.12"
 
       - name: Fetch Tadawul RSI
+        env:
+          FORCE: ${{ github.event.inputs.force || '0' }}
         run: python scan.py
 
       - name: Commit data
@@ -37,5 +54,8 @@ jobs:
           git add data
           git diff --cached --quiet && exit 0
           git commit -m "RSI data $(TZ=Asia/Riyadh date '+%Y-%m-%d %H:%M')"
-          git pull --rebase --quiet
-          git push
+          for i in 1 2 3; do
+            git pull --rebase --quiet && git push && exit 0
+            sleep 5
+          done
+          exit 1
